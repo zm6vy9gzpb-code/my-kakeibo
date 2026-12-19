@@ -1,1 +1,192 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2563eb">
+<title>My 家計簿</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#222;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+header{background:#2563eb;color:white;padding:22px 18px;font-size:23px;font-weight:bold}
+main{max-width:650px;margin:auto;padding:16px}
+.card{background:white;border-radius:14px;padding:17px;margin-bottom:15px;box-shadow:0 2px 8px #0000000c}
+h2{font-size:17px;margin:0 0 14px}
+.total{font-size:30px;font-weight:bold;color:#2563eb}
+label{display:block;font-size:13px;margin:12px 0 5px;color:#555}
+input,select,button{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;font-size:16px;background:white}
+button{border:0;background:#2563eb;color:white;font-weight:bold;margin-top:12px}
+button.sub{background:#64748b}
+button.danger{background:#dc2626;width:auto;padding:7px 12px;margin:0}
+.item{border-bottom:1px solid #eee;padding:12px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.small{font-size:12px;color:#777}
+.amount{font-weight:bold;white-space:nowrap}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+</style>
+</head>
+<body>
+<header>My 家計簿</header>
+<main>
+<section class="card">
+<h2>今月の支出</h2>
+<div class="total" id="total">¥0</div>
+<div class="small" id="month"></div>
+</section>
+
+<section class="card">
+<h2>支出を入力</h2>
+<label>日付</label>
+<input type="date" id="date">
+<label>内容</label>
+<input id="name" placeholder="例：スーパー">
+<label>金額（円）</label>
+<input type="number" id="amount" min="1" placeholder="例：3000">
+<label>カテゴリ</label>
+<select id="category">
+<option>食費</option><option>日用品</option><option>交通費</option>
+<option>光熱費</option><option>通信費</option><option>教育費</option>
+<option>医療費</option><option>その他</option>
+</select>
+<button onclick="addExpense()">支出を登録</button>
+</section>
+
+<section class="card">
+<h2>カテゴリ別集計</h2>
+<div id="categories"></div>
+</section>
+
+<section class="card">
+<h2>固定費の登録</h2>
+<label>固定費の名前</label>
+<input id="fixedName" placeholder="例：電気代">
+<label>金額（円）</label>
+<input type="number" id="fixedAmount" placeholder="例：8000">
+<label>毎月の計上日</label>
+<input type="number" id="fixedDay" min="1" max="31" value="27">
+<button onclick="addFixed()">固定費を追加</button>
+<div id="fixedList"></div>
+<p class="small">アプリを開いた際、計上日を過ぎていて未登録なら当月分を自動計上します。</p>
+</section>
+
+<section class="card">
+<h2>支出履歴</h2>
+<div id="history"></div>
+</section>
+
+<section class="card">
+<h2>バックアップ</h2>
+<button onclick="backup()">データを書き出す</button>
+<label>バックアップファイルを読み込む</label>
+<input type="file" id="restoreFile" accept=".json,application/json">
+<button class="sub" onclick="restore()">データを復元</button>
+<p class="small">大切なデータを守るため、定期的にバックアップしてください。</p>
+</section>
+</main>
+<script>
+const KEY="myKakeibo";
+const FIX="myKakeiboFixed";
+let expenses=JSON.parse(localStorage.getItem(KEY)||"[]");
+let fixed=JSON.parse(localStorage.getItem(FIX)||"[]");
+
+function today(){
+ const d=new Date();
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(expenses));
+ localStorage.setItem(FIX,JSON.stringify(fixed));
+ render();
+}
+function addExpense(){
+ const name=document.getElementById("name").value.trim();
+ const amount=Number(document.getElementById("amount").value);
+ const date=document.getElementById("date").value;
+ const category=document.getElementById("category").value;
+ if(!name||!date||!Number.isFinite(amount)||amount<=0){alert("内容・日付・金額を確認してください");return;}
+ expenses.push({id:Date.now()+Math.random(),name,amount,date,category});
+ save();
+ document.getElementById("name").value="";
+ document.getElementById("amount").value="";
+}
+function addFixed(){
+ const name=document.getElementById("fixedName").value.trim();
+ const amount=Number(document.getElementById("fixedAmount").value);
+ const day=Number(document.getElementById("fixedDay").value);
+ if(!name||!Number.isFinite(amount)||amount<=0||!Number.isInteger(day)||day<1||day>31){alert("入力内容を確認してください");return;}
+ fixed.push({id:Date.now()+Math.random(),name,amount,day});
+ save();
+ document.getElementById("fixedName").value="";
+ document.getElementById("fixedAmount").value="";
+}
+function runFixed(){
+ const now=new Date();
+ const y=now.getFullYear(),m=now.getMonth()+1,d=now.getDate();
+ fixed.forEach(f=>{
+  const last=new Date(y,m,0).getDate();
+  const due=Math.min(f.day,last);
+  const date=y+"-"+String(m).padStart(2,"0")+"-"+String(due).padStart(2,"0");
+  const key="fixed-"+f.id+"-"+y+"-"+m;
+  if(d>=due&&!expenses.some(e=>e.fixedKey===key)){
+   expenses.push({id:Date.now()+Math.random(),name:f.name,amount:f.amount,date,category:"その他",fixedKey:key});
+  }
+ });
+ localStorage.setItem(KEY,JSON.stringify(expenses));
+}
+function removeExpense(id){
+ if(!confirm("この支出を削除しますか？"))return;
+ expenses=expenses.filter(e=>e.id!==id);save();
+}
+function removeFixed(id){
+ if(!confirm("この固定費を削除しますか？"))return;
+ fixed=fixed.filter(f=>f.id!==id);save();
+}
+function render(){
+ const month=today().slice(0,7);
+ const current=expenses.filter(e=>e.date.startsWith(month));
+ document.getElementById("month").textContent=month.replace("-","年")+"月";
+ document.getElementById("total").textContent="¥"+current.reduce((s,e)=>s+e.amount,0).toLocaleString("ja-JP");
+ const sums={};
+ current.forEach(e=>sums[e.category]=(sums[e.category]||0)+e.amount);
+ document.getElementById("categories").innerHTML=Object.keys(sums).length?
+ Object.entries(sums).map(([k,v])=>`<div class="item"><span>${k}</span><b>¥${v.toLocaleString("ja-JP")}</b></div>`).join(""):"<p class='small'>まだ支出はありません。</p>";
+ document.getElementById("history").innerHTML=expenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>
+ `<div class="item"><div><b>${escapeHTML(e.name)}</b><div class="small">${e.date}・${escapeHTML(e.category)}</div></div><span class="amount">¥${e.amount.toLocaleString("ja-JP")}</span><button class="danger" onclick="removeExpense(${JSON.stringify(e.id)})">削除</button></div>`
+ ).join("")||"<p class='small'>履歴はありません。</p>";
+ document.getElementById("fixedList").innerHTML=fixed.map(f=>
+ `<div class="item"><span>${escapeHTML(f.name)}（毎月${f.day}日）<br><span class="small">¥${f.amount.toLocaleString("ja-JP")}</span></span><button class="danger" onclick="removeFixed(${JSON.stringify(f.id)})">削除</button></div>`
+ ).join("")||"<p class='small'>固定費はまだありません。</p>";
+}
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function backup(){
+ const data={expenses,fixed};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;a.download="my-kakeibo-backup.json";a.click();
+ URL.revokeObjectURL(url);
+}
+function restore(){
+ const file=document.getElementById("restoreFile").files[0];
+ if(!file){alert("バックアップファイルを選択してください");return;}
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const data=JSON.parse(reader.result);
+   if(!Array.isArray(data.expenses)||!Array.isArray(data.fixed))throw Error();
+   if(!confirm("現在のデータをバックアップの内容に置き換えますか？"))return;
+   expenses=data.expenses;fixed=data.fixed;save();alert("復元しました");
+  }catch(e){alert("正しいバックアップファイルではありません");}
+ };
+ reader.readAsText(file);
+}
+document.getElementById("date").value=today();
+runFixed();
+render();
+</script>
+</body>
+</html>
+
