@@ -186,6 +186,15 @@ function restore(){
 document.getElementById("date").value=today();
 runFixed();
 render();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => console.log("オフライン機能を有効にしました"))
+      .catch(error => console.error("登録エラー:", error));
+  });
+}
+ 
 </script>
 </body>
 </html>
